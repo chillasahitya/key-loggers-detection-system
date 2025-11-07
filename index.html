@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Keylogger Detection Dashboard</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background-color: #0d1117;
+            color: white;
+            margin: 0;
+            padding: 0;
+            text-align: center;
+        }
+        header {
+            background-color: #161b22;
+            padding: 20px;
+            font-size: 24px;
+            color: #00ff95;
+            box-shadow: 0px 2px 10px #00ff9544;
+        }
+        button {
+            background-color: #00ff95;
+            color: black;
+            border: none;
+            padding: 12px 25px;
+            font-size: 16px;
+            border-radius: 6px;
+            cursor: pointer;
+            margin: 15px;
+        }
+        button:hover {
+            background-color: #00d87f;
+        }
+        .container {
+            width: 90%;
+            max-width: 1100px;
+            margin: 20px auto;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+        }
+        .card {
+            background-color: #161b22;
+            padding: 15px;
+            border-radius: 10px;
+            box-shadow: 0px 0px 10px #00ff9544;
+            max-height: 400px;
+            overflow-y: auto;
+        }
+        .log { color: #58a6ff; }
+        .alert { color: #ff4d4d; font-weight: bold; }
+        .safe { color: #00ff95; }
+        .kill-btn {
+            background-color: #ff4d4d;
+            color: white;
+            padding: 5px 10px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            margin-left: 10px;
+        }
+        .kill-btn:hover {
+            background-color: #e60000;
+        }
+    </style>
+</head>
+<body>
+    <header>🔐 Keylogger Detection Dashboard</header>
+    <button onclick="startScan()">🚀 Start Real-Time Scan</button>
+    
+    <div class="container">
+        <!-- Left: Logs -->
+        <div class="card">
+            <h3>📜 Scan Logs</h3>
+            <div id="logs"></div>
+        </div>
+
+        <!-- Right: Detected Threats -->
+        <div class="card">
+            <h3>⚠ Detected Threats</h3>
+            <div id="alerts"></div>
+        </div>
+    </div>
+
+    <!-- Live Chart -->
+    <div class="container" style="margin-top: 20px;">
+        <div class="card" style="grid-column: 1 / span 2;">
+            <h3>📊 Scanning Progress</h3>
+            <canvas id="threatChart"></canvas>
+        </div>
+    </div>
+
+    <script>
+        const ctx = document.getElementById('threatChart').getContext('2d');
+        const threatChart = new Chart(ctx, {
+            type: 'doughnut',
+            data: {
+                labels: ['Safe Processes', 'Suspicious Processes'],
+                datasets: [{
+                    data: [0, 0],
+                    backgroundColor: ['#00ff95', '#ff4d4d'],
+                    borderColor: '#0d1117'
+                }]
+            },
+            options: { responsive: true }
+        });
+
+        async function startScan() {
+            const logsDiv = document.getElementById("logs");
+            const alertsDiv = document.getElementById("alerts");
+
+            logsDiv.innerHTML = "<p class='log'>🔄 Scanning processes...</p>";
+            alertsDiv.innerHTML = "";
+
+            try {
+                const response = await fetch("http://127.0.0.1:5000/scan");
+                const data = await response.json();
+
+                // Update logs
+                logsDiv.innerHTML = data.logs.map(log => `<p class='log'>${log}</p>`).join("");
+                
+                // ✅ Auto-scroll to the bottom
+                logsDiv.scrollTop = logsDiv.scrollHeight;
+
+                // Update alerts
+                if (data.suspicious.length > 0) {
+                    alertsDiv.innerHTML = data.suspicious.map(proc => `
+                        <p class='alert'>
+                            ⚠ ${proc.name} (PID: ${proc.pid})
+                            <button class="kill-btn" onclick="killProcess(${proc.pid})">Kill</button>
+                        </p>
+                    `).join("");
+                } else {
+                    alertsDiv.innerHTML = "<p class='safe'>✅ No suspicious processes found!</p>";
+                }
+
+                // Update chart
+                const safe = data.totalScanned - data.suspicious.length;
+                threatChart.data.datasets[0].data = [safe, data.suspicious.length];
+                threatChart.update();
+
+            } catch (err) {
+                logsDiv.innerHTML = "<p class='alert'>❌ Backend not running! Start app.py first.</p>";
+            }
+        }
+
+        async function killProcess(pid) {
+            try {
+                const response = await fetch("http://127.0.0.1:5000/kill", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ pid: pid })
+                });
+                const data = await response.json();
+                alert(data.message);
+                startScan();
+            } catch (err) {
+                alert("❌ Failed to kill process!");
+            }
+        }
+    </script>
+</body>
+</html>
